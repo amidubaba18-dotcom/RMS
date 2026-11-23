@@ -1,0 +1,61 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>{{ title }}</h1>
+  <p class="muted">Reference data: {{ model_name }}</p>
+
+  <h2>Add a department</h2>
+  <form class="form-grid" method="post" action="/admin/departments">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="new_name">Name</label>
+      <input id="new_name" name="name" type="text" required>
+    </div>
+    <div class="field">
+      <label for="new_code">Code</label>
+      <input id="new_code" name="code" type="text" required>
+    </div>
+    <div class="field">
+      <label for="new_description">Description</label>
+      <input id="new_description" name="description" type="text">
+    </div>
+    <div class="field"><button type="submit" class="btn">Add department</button></div>
+  </form>
+
+  <h2>Existing departments</h2>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Code</th>
+          <th scope="col">Description</th>
+          <th scope="col">Active</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><input form="row-{{ row.id }}" name="name" type="text" value="{{ row.name }}" aria-label="Name for {{ row.name }}" required></td>
+            <td><input form="row-{{ row.id }}" name="code" type="text" value="{{ row.code }}" aria-label="Code for {{ row.name }}" required></td>
+            <td><input form="row-{{ row.id }}" name="description" type="text" value="{{ row.description or '' }}" aria-label="Description for {{ row.name }}"></td>
+            <td>
+              <div class="checkbox-field">
+                <input form="row-{{ row.id }}" id="active-{{ row.id }}" name="is_active" type="checkbox" value="1" {% if row.is_active %}checked{% endif %}>
+                <label for="active-{{ row.id }}">Active</label>
+              </div>
+            </td>
+            <td>
+              <form id="row-{{ row.id }}" class="inline-form" method="post" action="/admin/departments/{{ row.id }}/update">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-small">Save</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="muted">No departments found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

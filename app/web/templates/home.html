@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Home · {{ app_name }}{% endblock %}
+{% block content %}
+  <section class="card">
+    <h1>Records management system</h1>
+    <p class="lead">
+      A single place to manage documents, record files and administration.
+    </p>
+    <p>
+      <a class="btn" href="/login">Sign in</a>
+      {% if signed_in %}
+        <a class="btn btn-secondary" href="/dashboard">Go to dashboard</a>
+      {% endif %}
+    </p>
+    <p class="muted">System status: <a href="/healthz">health check</a></p>
+  </section>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>Password reset link</h1>
+  <p class="muted">User: {{ target.username }}</p>
+
+  {% if reset_url %}
+    <div class="notice-box" role="status">
+      Copy this one-time link now. It will not be shown again and expires soon.
+    </div>
+    <p class="token-box"><code>{{ reset_url }}</code></p>
+    <div class="field">
+      <label for="reset_url">One-time reset link</label>
+      <input id="reset_url" class="token-input" type="text" value="{{ reset_url }}" readonly>
+    </div>
+  {% else %}
+    <p class="muted">No reset link was issued for this user.</p>
+  {% endif %}
+
+  <p><a class="btn btn-secondary" href="/admin/users">Back to users</a></p>
+{% endblock %}

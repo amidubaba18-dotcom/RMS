@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Administration · {{ app_name }}{% endblock %}
+{% block content %}
+  <nav class="admin-nav" aria-label="Administration">
+    <a href="/admin">Overview</a>
+    <a href="/admin/users">Users</a>
+    <a href="/admin/roles">Roles</a>
+    <a href="/admin/departments">Departments</a>
+    <a href="/admin/document-types">Document types</a>
+    <a href="/admin/classifications">Classifications</a>
+    <a href="/admin/reference-formats">Reference formats</a>
+    <a href="/admin/settings">Settings</a>
+    <a href="/admin/audit">Audit</a>
+  </nav>
+  <section class="card">
+    {% block admin_content %}{% endblock %}
+  </section>
+{% endblock %}

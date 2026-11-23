@@ -1,0 +1,44 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>Audit events</h1>
+  <form class="filter-form" method="get" action="/admin/audit">
+    <div class="field">
+      <label for="action">Action contains</label>
+      <input id="action" name="action" type="text" value="{{ action }}">
+    </div>
+    <div class="field">
+      <label for="actor">Actor contains</label>
+      <input id="actor" name="actor" type="text" value="{{ actor }}">
+    </div>
+    <div class="field"><button type="submit" class="btn btn-secondary">Filter</button></div>
+  </form>
+
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Created at</th>
+          <th scope="col">Actor</th>
+          <th scope="col">Action</th>
+          <th scope="col">Entity type</th>
+          <th scope="col">Entity ID</th>
+          <th scope="col">Summary</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>{{ format_datetime(row.created_at) }}</td>
+            <td>{{ row.actor_username or "—" }}</td>
+            <td>{{ row.action }}</td>
+            <td>{{ row.entity_type or "—" }}</td>
+            <td>{{ row.entity_id or "—" }}</td>
+            <td>{{ row.summary or "—" }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="muted">No audit events found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

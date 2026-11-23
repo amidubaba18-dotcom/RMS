@@ -1,0 +1,32 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>Settings</h1>
+  <p class="muted">Update application settings. Changes take effect immediately.</p>
+
+  <form method="post" action="/admin/settings">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Key</th>
+            <th scope="col">Description</th>
+            <th scope="col">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <th scope="row"><label for="setting-{{ loop.index }}">{{ row.key }}</label></th>
+              <td class="muted">{{ row.description or "—" }}</td>
+              <td><input id="setting-{{ loop.index }}" name="{{ row.key }}" type="text" value="{{ row.value }}"></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="muted">No settings found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p><button type="submit" class="btn">Save settings</button></p>
+  </form>
+{% endblock %}

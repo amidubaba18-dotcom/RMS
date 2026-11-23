@@ -1,0 +1,25 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>Administration</h1>
+  <p class="muted">Signed in as {{ user.username }} ({{ current_username }}).</p>
+  <p>Use the navigation above to manage users, roles and reference data.</p>
+
+  <div class="card-grid">
+    <article class="card stat-card">
+      <p class="stat-label">Active users</p>
+      <p class="stat-value">{{ counts.users }}</p>
+    </article>
+    <article class="card stat-card">
+      <p class="stat-label">Active roles</p>
+      <p class="stat-value">{{ counts.roles }}</p>
+    </article>
+    <article class="card stat-card">
+      <p class="stat-label">Active departments</p>
+      <p class="stat-value">{{ counts.departments }}</p>
+    </article>
+    <article class="card stat-card">
+      <p class="stat-label">Audit events</p>
+      <p class="stat-value">{{ counts.audit_events }}</p>
+    </article>
+  </div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>Edit role · {{ role.name }}</h1>
+  <form class="stack" method="post" action="/admin/roles/{{ role.id }}/edit">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="default_clearance">Default clearance</label>
+        <select id="default_clearance" name="default_clearance">
+          {% for level in range(1, 5) %}
+            <option value="{{ level }}" {% if role.default_clearance == level %}selected{% endif %}>{{ level }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field checkbox-field">
+        <input id="is_active" name="is_active" type="checkbox" value="1" {% if role.is_active %}checked{% endif %}>
+        <label for="is_active">Active</label>
+      </div>
+    </div>
+
+    <fieldset class="permission-group">
+      <legend>Permissions</legend>
+      <div class="stack">
+        {% for group in groups %}
+          {% set group_index = loop.index %}
+          <fieldset class="permission-group">
+            <legend>{{ group.name }}</legend>
+            <div class="checkbox-grid">
+              {% for item in group['items'] %}
+                <div class="checkbox-field">
+                  <input id="perm-{{ group_index }}-{{ loop.index }}" name="permissions" type="checkbox" value="{{ item.code }}" {% if item.checked %}checked{% endif %}>
+                  <label for="perm-{{ group_index }}-{{ loop.index }}">{{ item.name }}</label>
+                </div>
+              {% endfor %}
+            </div>
+          </fieldset>
+        {% else %}
+          <p class="muted">No permissions are configured.</p>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <div class="field"><button type="submit" class="btn">Save role</button></div>
+  </form>
+{% endblock %}

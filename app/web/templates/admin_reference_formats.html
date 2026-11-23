@@ -1,0 +1,51 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>Reference formats</h1>
+  <p class="muted">Templates must contain <code>{seq}</code>; other fields depend on the format.</p>
+
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Code</th>
+          <th scope="col">Name</th>
+          <th scope="col">Template</th>
+          <th scope="col">Padding</th>
+          <th scope="col">Reset yearly</th>
+          <th scope="col">Active</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>{{ row.code }}</td>
+            <td>{{ row.name }}</td>
+            <td><input form="row-{{ row.id }}" name="template" type="text" value="{{ row.template }}" aria-label="Template for {{ row.code }}" required></td>
+            <td><input form="row-{{ row.id }}" name="padding" type="number" min="1" max="10" value="{{ row.padding }}" aria-label="Padding for {{ row.code }}" required></td>
+            <td>
+              <div class="checkbox-field">
+                <input form="row-{{ row.id }}" id="reset-{{ row.id }}" name="reset_yearly" type="checkbox" value="1" {% if row.reset_yearly %}checked{% endif %}>
+                <label for="reset-{{ row.id }}">Reset</label>
+              </div>
+            </td>
+            <td>
+              <div class="checkbox-field">
+                <input form="row-{{ row.id }}" id="active-{{ row.id }}" name="is_active" type="checkbox" value="1" {% if row.is_active %}checked{% endif %}>
+                <label for="active-{{ row.id }}">Active</label>
+              </div>
+            </td>
+            <td>
+              <form id="row-{{ row.id }}" class="inline-form" method="post" action="/admin/reference-formats/{{ row.id }}/update">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-small">Save</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="muted">No reference formats found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

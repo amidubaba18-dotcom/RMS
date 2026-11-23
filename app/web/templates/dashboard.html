@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · {{ app_name }}{% endblock %}
+{% block content %}
+  <section class="card">
+    <h1>Welcome, {{ full_name }}</h1>
+    <p class="muted">Signed in as {{ username }} · {{ role }}</p>
+    <form class="inline-form" method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-secondary">Log out</button>
+    </form>
+  </section>
+
+  <h2>Overview</h2>
+  <div class="card-grid">
+    {% for card in cards %}
+      <article class="card stat-card">
+        <p class="stat-label">{{ card.label }}</p>
+        <p class="stat-value">{{ card.value }}</p>
+      </article>
+    {% else %}
+      <p class="muted">No overview cards are available for your role.</p>
+    {% endfor %}
+  </div>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "admin_base.html" %}
+{% block admin_content %}
+  <h1>{{ "Edit user" if target else "New user" }}</h1>
+  {% if errors %}
+    <div class="error-box" role="alert">
+      <ul>
+        {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <form class="form-grid" method="post" action="{% if target %}/admin/users/{{ target.id }}/edit{% else %}/admin/users{% endif %}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if not target %}
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+      </div>
+    {% endif %}
+    <div class="field">
+      <label for="full_name">Full name</label>
+      <input id="full_name" name="full_name" type="text" value="{{ target.full_name if target else '' }}" required>
+    </div>
+    <div class="field">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" value="{{ target.email if target and target.email else '' }}">
+    </div>
+    <div class="field">
+      <label for="role_id">Role</label>
+      <select id="role_id" name="role_id" required>
+        {% for role in roles %}
+          <option value="{{ role.id }}" {% if target and target.role_id == role.id %}selected{% endif %}>{{ role.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="department_id">Department</label>
+      <select id="department_id" name="department_id">
+        <option value="">— None —</option>
+        {% for department in departments %}
+          <option value="{{ department.id }}" {% if target and target.department_id == department.id %}selected{% endif %}>{{ department.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="clearance_level">Clearance level</label>
+      <select id="clearance_level" name="clearance_level">
+        {% for level in range(1, 5) %}
+          <option value="{{ level }}" {% if target and target.clearance_level == level %}selected{% endif %}>{{ level }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if target %}
+      <div class="field checkbox-field">
+        <input id="is_active" name="is_active" type="checkbox" value="1" {% if target.is_active %}checked{% endif %}>
+        <label for="is_active">Active</label>
+      </div>
+    {% else %}
+      <div class="field checkbox-field">
+        <input id="issue_reset" name="issue_reset" type="checkbox" value="1">
+        <label for="issue_reset">Issue a one-time password reset link</label>
+      </div>
+    {% endif %}
+    <div class="field">
+      <button type="submit" class="btn">{{ "Save user" if target else "Create user" }}</button>
+    </div>
+  </form>
+{% endblock %}
