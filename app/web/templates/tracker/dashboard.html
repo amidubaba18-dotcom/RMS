@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Tracker · {{ app_name }}{% endblock %}
+{% block body_class %}tracker-layout{% endblock %}
+{% block main_class %}tracker-content{% endblock %}
+{% block content %}
+  {% macro action_body(action) %}
+    <span class="action-icon" aria-hidden="true">{{ action.icon }}</span>
+    <h3>{{ action.title }}</h3>
+    <p>{{ action.description }}</p>
+    {% if action.href %}
+      <span class="action-status">Open workflow</span>
+    {% else %}
+      <span class="action-status">{{ action.status }}</span>
+    {% endif %}
+  {% endmacro %}
+
+  <div class="tracker-shell">
+    <aside class="tracker-sidebar" aria-label="Tracker navigation">
+      <p class="tracker-brand">{{ app_name }}<span>Tracker workspace</span></p>
+      <nav class="tracker-nav">
+        <a class="is-active" href="/tracker" aria-current="page">
+          <span class="tracker-nav-icon" aria-hidden="true">▦</span>Tracker
+        </a>
+        {% if can_filing_view is defined and can_filing_view %}
+          <a href="/filing"><span class="tracker-nav-icon" aria-hidden="true">▤</span>Filing</a>
+        {% endif %}
+        <a href="/admin"><span class="tracker-nav-icon" aria-hidden="true">⚙</span>Administration</a>
+        {% if can_audit is defined and can_audit %}
+          <a href="/admin/audit"><span class="tracker-nav-icon" aria-hidden="true">◎</span>Audit</a>
+        {% endif %}
+        <a href="/dashboard"><span class="tracker-nav-icon" aria-hidden="true">◫</span>Overview</a>
+      </nav>
+      <div class="tracker-sidebar-user">
+        <p><strong>{{ full_name }}</strong><span>{{ role }}</span></p>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn-small btn-secondary">Log out</button>
+        </form>
+      </div>
+    </aside>
+
+    <div class="tracker-main">
+      <header class="tracker-topbar">
+        <p>Authorised department context: <strong>{{ department_context }}</strong></p>
+        <span class="tracker-user-badge">{{ username }}</span>
+      </header>
+
+      <div class="tracker-content-inner">
+        <div class="tracker-heading">
+          <div>
+            <h1>Tracker</h1>
+            <p>Register, receive, dispatch and recall tracked documents.</p>
+          </div>
+          <p class="department-context">Department: {{ department_context }}</p>
+        </div>
+
+        <section aria-labelledby="tracker-actions-heading">
+          <div class="section-heading">
+            <h2 id="tracker-actions-heading">Tracker actions</h2>
+            <p>Primary workflows</p>
+          </div>
+          <div class="action-grid">
+            {% for action in actions %}
+              {% if action.href %}
+                <a class="action-card" href="{{ action.href }}" data-action-key="{{ action.key }}">
+                  {{ action_body(action) }}
+                </a>
+              {% else %}
+                <article class="action-card" data-action-key="{{ action.key }}" data-route-status="unavailable">
+                  {{ action_body(action) }}
+                </article>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="activity-card" aria-labelledby="recent-activity-heading">
+          <div class="section-heading">
+            <h2 id="recent-activity-heading">Recent Activity</h2>
+            <p>Latest authorised tracking movements</p>
+          </div>
+          {% if recent_activity %}
+            <table class="activity-table">
+              <caption class="visually-hidden">Recent authorised tracking activity</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Date and time</th>
+                  <th scope="col">Tracking reference</th>
+                  <th scope="col">Activity</th>
+                  <th scope="col">Source / destination</th>
+                  <th scope="col">Current status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in recent_activity %}
+                  <tr>
+                    <td><time datetime="{{ item.datetime_iso }}">{{ item.timestamp }}</time></td>
+                    <td><code>{{ item.reference }}</code></td>
+                    <td>{{ item.activity }}</td>
+                    <td>{{ item.counterpart }}</td>
+                    <td><span class="activity-status">{{ item.status }}</span></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <p class="muted">No recent tracking activity is available for your authorised scope.</p>
+          {% endif %}
+        </section>
+
+        <section class="reference-card" aria-labelledby="reference-format-heading">
+          <div class="section-heading">
+            <h2 id="reference-format-heading">Tracking references</h2>
+            <p>Illustrative format only</p>
+          </div>
+          <p>
+            Examples: <code>ADM/2/11/0001</code> and <code>ADM/PF/11/0002</code>.
+          </p>
+          <p>
+            References are system-generated, permanent and globally unique. Sequences
+            reset monthly within the originating department and subject category.
+            Filing physical folio numbering is separate and is not represented here.
+          </p>
+        </section>
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Filing · {{ app_name }}{% endblock %}
+{% block content %}
+  <section class="card">
+    <p class="badge">{{ filing.implementation_phase }}</p>
+    <h1>Filing</h1>
+    <p class="lead">
+      This is the Filing module foundation. It establishes the module boundary and
+      navigation entry without exposing workspace records or implementing unresolved
+      filing workflows.
+    </p>
+    <p class="muted">{{ filing.workspace_scope_note }}</p>
+  </section>
+
+  <div class="card-grid">
+    <article class="card">
+      <h2>Available in this phase</h2>
+      <ul class="plain-list">
+        <li>Filing route and permission boundary.</li>
+        <li>Generic landing page and navigation entry.</li>
+        <li>Service/template structure for future authorized phases.</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>Not implemented yet</h2>
+      <ul class="plain-list">
+        <li>Workspace data, file lists, and record browsing.</li>
+        <li>Submissions, resubmissions, volumes, folios, and custody workflows.</li>
+        <li>Exceptional access workflows.</li>
+        <li>Database schema or migration changes.</li>
+      </ul>
+    </article>
+  </div>
+
+  <section class="card">
+    <h2>Access-control boundaries</h2>
+    <p class="muted">
+      These principles are mandatory. This phase does not implement unresolved workspace
+      schema or ownership mechanisms.
+    </p>
+    <ul class="plain-list">
+      {% for note in filing.boundary_notes %}
+        <li>{{ note }}</li>
+      {% endfor %}
+    </ul>
+    {% if filing.can_manage %}
+      <p class="muted">Your role includes filing management permission for future authorized phases; no management actions are available in Phase 1.</p>
+    {% endif %}
+  </section>
+{% endblock %}

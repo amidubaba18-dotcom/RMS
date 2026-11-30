@@ -17,6 +17,7 @@ from app.db import build_engine, build_session_factory
 from app.web.middleware import AuthenticationMiddleware
 from app.web.routes_admin import router as admin_router
 from app.web.routes_auth import router as auth_router
+from app.web.routes.filing import router as filing_router
 from app.web.routes_main import router as main_router
 from app.web.templating import WEB_ROOT
 
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(main_router)
     application.include_router(auth_router)
     application.include_router(admin_router)
+    application.include_router(filing_router)
 
     return application
 

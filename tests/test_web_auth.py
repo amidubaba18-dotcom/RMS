@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -12,7 +13,8 @@ from app.main import create_app
 
 from app.models.audit import AuditLog
 from app.models.identity import Role, User
-from app.models.organisation import AppSetting
+from app.models.organisation import AppSetting, Department, SecurityClassification
+from app.models.records import RecordCategory, RecordFile
 from app.security.passwords import hash_password
 from app.services.seed import seed_reference_data
 
@@ -66,6 +68,56 @@ def _page_csrf(response) -> str:
     match = re.search(r'name="csrf_token" value="([^"]+)"', response.text)
     assert match is not None
     return match.group(1)
+
+
+def _dashboard_card_value(response, label: str) -> int:
+    pattern = (
+        rf'<p class="stat-label">{re.escape(label)}</p>\s*'
+        r'<p class="stat-value">(\d+)</p>'
+    )
+    match = re.search(pattern, response.text)
+    assert match is not None
+    return int(match.group(1))
+
+
+def _dashboard_reference_ids(web_engine):
+    with Session(web_engine, expire_on_commit=False) as db:
+        department = db.scalar(select(Department).where(Department.code == "HR"))
+        classification = db.scalar(
+            select(SecurityClassification).where(SecurityClassification.rank == 2)
+        )
+        category = db.scalar(select(RecordCategory).where(RecordCategory.code == "PF"))
+        assert department is not None
+        assert classification is not None
+        assert category is not None
+        return department.id, classification.id, category.id
+
+
+def _add_record_file(
+    web_engine,
+    *,
+    file_number,
+    created_by,
+    department_id,
+    classification_id,
+    category_id,
+    subject_id=None,
+    personal=True,
+):
+    with Session(web_engine, expire_on_commit=False) as db:
+        record = RecordFile(
+            file_number=file_number,
+            title=file_number,
+            category_id=category_id,
+            department_id=department_id,
+            classification_id=classification_id,
+            created_by=created_by,
+            opening_date=date(2026, 1, 1),
+            is_personal=personal,
+        )
+        record.subject_user_id = subject_id
+        db.add(record)
+        db.commit()
 
 
 def test_login_page_sets_csrf_cookie(web_client):
@@ -125,11 +177,214 @@ def test_dashboard_and_admin_pages_require_permission(web_client):
     _sign_in(client, "officer")
     assert client.get("/dashboard").status_code == 200
     assert client.get("/admin", follow_redirects=False).status_code == 403
+    assert client.get("/filing", follow_redirects=False).status_code == 403
 
     client.post("/logout", data={"csrf_token": _page_csrf(client.get("/dashboard"))})
     _sign_in(client, "rootadmin")
     assert client.get("/admin").status_code == 200
     assert client.get("/admin/audit").status_code == 200
+
+
+def test_dashboard_excludes_subject_self_personal_files(web_client):
+    client, web_engine, _ = web_client
+    admin_id = _prepare_user(web_engine, "b6admin", "System Administrator")
+
+    with Session(web_engine, expire_on_commit=False) as db:
+        department = db.scalar(select(Department).where(Department.code == "HR"))
+        classification = db.scalar(
+            select(SecurityClassification).where(SecurityClassification.rank == 2)
+        )
+        category = db.scalar(select(RecordCategory).where(RecordCategory.code == "PF"))
+        assert department is not None
+        assert classification is not None
+        assert category is not None
+        department_id = department.id
+        classification_id = classification.id
+        category_id = category.id
+
+    subject_id = _prepare_user(
+        web_engine,
+        "b6subject",
+        "Department Officer",
+        department_id=department_id,
+    )
+
+    with Session(web_engine, expire_on_commit=False) as db:
+        personal = RecordFile(
+            file_number="B6-SELF",
+            title="B6 personal file",
+            category_id=category_id,
+            department_id=department_id,
+            classification_id=classification_id,
+            created_by=admin_id,
+            opening_date=date(2026, 1, 1),
+            is_personal=True,
+        )
+        personal.subject_user_id = subject_id
+        ordinary = RecordFile(
+            file_number="B6-ORDINARY",
+            title="B6 ordinary file",
+            category_id=category_id,
+            department_id=department_id,
+            classification_id=classification_id,
+            created_by=admin_id,
+            opening_date=date(2026, 1, 1),
+            is_personal=False,
+        )
+        other_personal = RecordFile(
+            file_number="B6-OTHER",
+            title="B6 other person's personal file",
+            category_id=category_id,
+            department_id=department_id,
+            classification_id=classification_id,
+            created_by=admin_id,
+            opening_date=date(2026, 1, 1),
+            is_personal=True,
+        )
+        other_personal.subject_user_id = admin_id
+        db.add_all([personal, ordinary, other_personal])
+        db.commit()
+
+    _sign_in(client, "b6subject")
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert _dashboard_card_value(response, "Record files") == 1
+
+
+def test_management_view_all_dashboard_excludes_own_personal_file(web_client):
+    client, web_engine, _ = web_client
+    admin_id = _prepare_user(web_engine, "b6mgmtadmin", "System Administrator")
+    department_id, classification_id, category_id = _dashboard_reference_ids(web_engine)
+    user_id = _prepare_user(
+        web_engine, "b6mgmt", "Management", department_id=department_id
+    )
+    _add_record_file(
+        web_engine,
+        file_number="B6-MGMT-SELF",
+        created_by=admin_id,
+        department_id=department_id,
+        classification_id=classification_id,
+        category_id=category_id,
+        subject_id=user_id,
+    )
+
+    _sign_in(client, "b6mgmt")
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert _dashboard_card_value(response, "Record files") == 0
+
+
+def test_records_officer_dashboard_excludes_own_personal_file(web_client):
+    client, web_engine, _ = web_client
+    admin_id = _prepare_user(web_engine, "b6roadmin", "System Administrator")
+    department_id, classification_id, category_id = _dashboard_reference_ids(web_engine)
+    user_id = _prepare_user(
+        web_engine, "b6roself", "Records Officer", department_id=department_id
+    )
+    _add_record_file(
+        web_engine,
+        file_number="B6-RO-SELF",
+        created_by=admin_id,
+        department_id=department_id,
+        classification_id=classification_id,
+        category_id=category_id,
+        subject_id=user_id,
+    )
+
+    _sign_in(client, "b6roself")
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert _dashboard_card_value(response, "Record files") == 0
+
+
+def test_system_administrator_dashboard_excludes_own_personal_file(web_client):
+    client, web_engine, _ = web_client
+    admin_id = _prepare_user(web_engine, "b6saadmin", "System Administrator")
+    department_id, classification_id, category_id = _dashboard_reference_ids(web_engine)
+    user_id = _prepare_user(
+        web_engine, "b6saself", "System Administrator", department_id=department_id
+    )
+    _add_record_file(
+        web_engine,
+        file_number="B6-SA-SELF",
+        created_by=admin_id,
+        department_id=department_id,
+        classification_id=classification_id,
+        category_id=category_id,
+        subject_id=user_id,
+    )
+
+    _sign_in(client, "b6saself")
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert _dashboard_card_value(response, "Record files") == 0
+
+
+def test_records_officer_dashboard_counts_other_personal_file(web_client):
+    client, web_engine, _ = web_client
+    admin_id = _prepare_user(web_engine, "b6ro2admin", "System Administrator")
+    department_id, classification_id, category_id = _dashboard_reference_ids(web_engine)
+    officer_id = _prepare_user(
+        web_engine, "b6ro2", "Records Officer", department_id=department_id
+    )
+    other_subject_id = _prepare_user(
+        web_engine, "b6othersubject", "Department Officer", department_id=department_id
+    )
+    _add_record_file(
+        web_engine,
+        file_number="B6-RO2-SELF",
+        created_by=admin_id,
+        department_id=department_id,
+        classification_id=classification_id,
+        category_id=category_id,
+        subject_id=officer_id,
+    )
+    _add_record_file(
+        web_engine,
+        file_number="B6-RO2-OTHER",
+        created_by=admin_id,
+        department_id=department_id,
+        classification_id=classification_id,
+        category_id=category_id,
+        subject_id=other_subject_id,
+    )
+
+    _sign_in(client, "b6ro2")
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert _dashboard_card_value(response, "Record files") == 1
+
+
+def test_null_subject_personal_file_is_not_self_match(web_client):
+    client, web_engine, _ = web_client
+    admin_id = _prepare_user(web_engine, "b6nulladmin", "System Administrator")
+    department_id, classification_id, category_id = _dashboard_reference_ids(web_engine)
+    officer_id = _prepare_user(
+        web_engine, "b6nullro", "Records Officer", department_id=department_id
+    )
+    _add_record_file(
+        web_engine,
+        file_number="B6-NULL-SELF",
+        created_by=admin_id,
+        department_id=department_id,
+        classification_id=classification_id,
+        category_id=category_id,
+        subject_id=officer_id,
+    )
+    _add_record_file(
+        web_engine,
+        file_number="B6-NULL-SUBJECT",
+        created_by=admin_id,
+        department_id=department_id,
+        classification_id=classification_id,
+        category_id=category_id,
+        subject_id=None,
+    )
+
+    _sign_in(client, "b6nullro")
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert _dashboard_card_value(response, "Record files") == 1
 
 
 def test_logout_requires_csrf_and_revokes_session(web_client):

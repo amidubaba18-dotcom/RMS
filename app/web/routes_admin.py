@@ -22,6 +22,7 @@ from app.models.organisation import (
     ReferenceFormat,
     SecurityClassification,
 )
+from app.security.authorization import has_permission
 from app.security.passwords import hash_password
 from app.security.sessions import revoke_all_sessions
 from app.services.audit import record_audit
@@ -48,14 +49,20 @@ ALLOWED_TEMPLATE_FIELDS = {
 }
 
 
-def _context(request: Request, user_session, **extra: Any) -> dict[str, Any]:
+def _context(
+    request: Request, db: Session, user_session, **extra: Any
+) -> dict[str, Any]:
     settings: Settings = request.app.state.settings
+    user = user_session.user
     context: dict[str, Any] = {
         "app_name": settings.app_name,
         "version": settings.app_version,
         "environment": settings.environment,
         "csrf_token": user_session.csrf_token,
-        "current_username": user_session.user.username,
+        "current_username": user.username,
+        "can_tracker_view": has_permission(db, user, "tracking.view"),
+        "can_filing_view": has_permission(db, user, "filing.view"),
+        "can_audit": has_permission(db, user, "audit.view"),
     }
     context.update(extra)
     return context
@@ -106,7 +113,7 @@ def admin_index(
         ),
         "audit_events": db.scalar(select(func.count()).select_from(AuditLog)),
     }
-    context = _context(request, user_session, counts=counts, user=user)
+    context = _context(request, db, user_session, counts=counts, user=user)
     return TEMPLATES.TemplateResponse(request, "admin_index.html", context)
 
 
@@ -123,7 +130,7 @@ def users_list(
     db: Session = Depends(get_db),
 ):
     users = db.execute(select(User).order_by(User.id)).scalars().all()
-    context = _context(request, user_session, users=users, user=user)
+    context = _context(request, db, user_session, users=users, user=user)
     return TEMPLATES.TemplateResponse(request, "admin_users.html", context)
 
 
@@ -136,6 +143,7 @@ def user_new(
 ):
     context = _context(
         request,
+        db,
         user_session,
         target=None,
         roles=db.execute(select(Role).order_by(Role.id)).scalars().all(),
@@ -174,6 +182,7 @@ def user_create(
     if errors:
         context = _context(
             request,
+            db,
             user_session,
             target=None,
             roles=db.execute(select(Role).order_by(Role.id)).scalars().all(),
@@ -229,6 +238,7 @@ def user_edit(
         raise HTTPException(status_code=404, detail="User not found")
     context = _context(
         request,
+        db,
         user_session,
         target=target,
         roles=db.execute(select(Role).order_by(Role.id)).scalars().all(),
@@ -267,6 +277,7 @@ def user_update(
     if errors:
         context = _context(
             request,
+            db,
             user_session,
             target=target,
             roles=db.execute(select(Role).order_by(Role.id)).scalars().all(),
@@ -376,7 +387,7 @@ def roles_list(
     db: Session = Depends(get_db),
 ):
     roles = db.execute(select(Role).order_by(Role.id)).scalars().all()
-    context = _context(request, user_session, roles=roles, user=user)
+    context = _context(request, db, user_session, roles=roles, user=user)
     return TEMPLATES.TemplateResponse(request, "admin_roles.html", context)
 
 
@@ -419,6 +430,7 @@ def role_edit(
         raise HTTPException(status_code=404, detail="Role not found")
     context = _context(
         request,
+        db,
         user_session,
         role=role,
         groups=_permission_groups(db, role),
@@ -529,7 +541,7 @@ def _simple_list(
 ):
     rows = db.execute(select(model).order_by(model.id)).scalars().all()
     context = _context(
-        request, user_session, rows=rows, title=title, model_name=model.__name__, user=user
+        request, db, user_session, rows=rows, title=title, model_name=model.__name__, user=user
     )
     return TEMPLATES.TemplateResponse(request, template, context)
 
@@ -727,7 +739,7 @@ def reference_formats_list(
     db: Session = Depends(get_db),
 ):
     rows = db.execute(select(ReferenceFormat).order_by(ReferenceFormat.id)).scalars().all()
-    context = _context(request, user_session, rows=rows, user=user)
+    context = _context(request, db, user_session, rows=rows, user=user)
     return TEMPLATES.TemplateResponse(request, "admin_reference_formats.html", context)
 
 
@@ -781,7 +793,7 @@ def settings_list(
     db: Session = Depends(get_db),
 ):
     rows = db.execute(select(AppSetting).order_by(AppSetting.key)).scalars().all()
-    context = _context(request, user_session, rows=rows, user=user)
+    context = _context(request, db, user_session, rows=rows, user=user)
     return TEMPLATES.TemplateResponse(request, "admin_settings.html", context)
 
 
@@ -837,6 +849,7 @@ def audit_list(
     rows = db.execute(query).scalars().all()
     context = _context(
         request,
+        db,
         user_session,
         rows=rows,
         action=action or "",

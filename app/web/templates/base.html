@@ -6,14 +6,20 @@
     <title>{% block title %}{{ app_name }}{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
   </head>
-  <body>
+  <body class="{% block body_class %}{% endblock %}">
     <a class="skip-link" href="#main">Skip to main content</a>
     <header class="site-header">
       <div class="shell header-row">
         <p class="brand">{{ app_name }}</p>
         {% if current_username is defined and current_username %}
           <nav class="main-nav" aria-label="Main navigation">
+            {% if can_tracker_view is defined and can_tracker_view %}
+              <a href="/tracker">Tracker</a>
+            {% endif %}
             <a href="/dashboard">Dashboard</a>
+            {% if can_filing_view is defined and can_filing_view %}
+              <a href="/filing">Filing</a>
+            {% endif %}
             <a href="/admin">Administration</a>
             {% if can_audit is defined and can_audit %}
               <a href="/admin/audit">Audit</a>
@@ -29,7 +35,7 @@
         {% endif %}
       </div>
     </header>
-    <main id="main" class="shell">
+    <main id="main" class="{% block main_class %}shell{% endblock %}">
       {% block content %}{% endblock %}
     </main>
     <footer class="site-footer">

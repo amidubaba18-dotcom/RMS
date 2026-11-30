@@ -11,6 +11,7 @@ from app.models.organisation import Department, SecurityClassification
 from app.models.records import FileAccessGrant, RecordCategory, RecordFile
 from app.security.authorization import (
     can_access_department,
+    can_download_record_file,
     can_view_record_file,
     permission_codes,
 )
@@ -33,10 +34,12 @@ def _user(db, username: str, role_name: str, department) -> User:
     return user
 
 
-def _record_file(db, created_by: User, department, classification, personal=False):
+def _record_file(
+    db, created_by: User, department, classification, personal=False, *, file_number=None
+):
     category = db.scalar(select(RecordCategory).where(RecordCategory.code == "PF"))
     record = RecordFile(
-        file_number=f"TEST-{classification.rank}-{int(personal)}",
+        file_number=file_number or f"TEST-{classification.rank}-{int(personal)}",
         title="Test file",
         category_id=category.id,
         department_id=department.id,
@@ -52,8 +55,10 @@ def _record_file(db, created_by: User, department, classification, personal=Fals
 
 def test_approved_role_matches(seeded):
     codes = permission_codes(seeded, _user(seeded, "adminx", "System Administrator", None))
-    assert len(codes) == 34
+    assert len(codes) == 36
     assert "admin.restore" in codes
+    assert "filing.view" in codes
+    assert "filing.manage" in codes
 
     officer = permission_codes(
         seeded, _user(seeded, "officerx", "Department Officer", None)
@@ -63,6 +68,8 @@ def test_approved_role_matches(seeded):
     assert "tracking.view_all" not in officer
     assert "records.grant_access" not in officer
     assert "archive.transfer" not in officer
+    assert "filing.view" not in officer
+    assert "filing.manage" not in officer
 
 
 def test_department_scope_and_clearance(seeded):
@@ -90,7 +97,7 @@ def test_department_scope_and_clearance(seeded):
     assert can_view_record_file(seeded, admin, confidential_file)
 
 
-def test_personal_file_requires_subject_grant_or_admin(seeded):
+def test_personal_file_denies_subject_self_and_allows_authorized_officers(seeded):
     admin = _user(seeded, "adminz", "System Administrator", None)
     records_officer = _user(seeded, "recz", "Records Officer", None)
     subject = _user(seeded, "subjectz", "Department Officer", None)
@@ -99,16 +106,30 @@ def test_personal_file_requires_subject_grant_or_admin(seeded):
     internal = seeded.scalar(
         select(SecurityClassification).where(SecurityClassification.rank == 2)
     )
-    personal = _record_file(seeded, admin, dept, internal, personal=True)
+    personal = _record_file(
+        seeded,
+        admin,
+        dept,
+        internal,
+        personal=True,
+        file_number="TEST-B6-PERSONAL",
+    )
     personal.subject_user_id = subject.id
     seeded.flush()
 
+    # Subject identity is historical metadata, never an authorization principal.
+    assert not can_view_record_file(seeded, subject, personal)
+    assert not can_download_record_file(seeded, subject, personal)
+
     # Department membership alone never exposes another person's file.
-    assert can_view_record_file(seeded, subject, personal)
     assert not can_view_record_file(seeded, colleague, personal)
-    # Records Officer has view_all but clearance 3 is sufficient for Internal.
+    assert not can_download_record_file(seeded, colleague, personal)
+
+    # Authorized officers may still access other people's personal files.
     assert can_view_record_file(seeded, records_officer, personal)
+    assert can_download_record_file(seeded, records_officer, personal)
     assert can_view_record_file(seeded, admin, personal)
+    assert can_download_record_file(seeded, admin, personal)
 
     seeded.add(
         FileAccessGrant(
@@ -118,18 +139,34 @@ def test_personal_file_requires_subject_grant_or_admin(seeded):
             granted_by=admin.id,
         )
     )
+    seeded.add(
+        FileAccessGrant(
+            record_file_id=personal.id,
+            user_id=colleague.id,
+            permission="download",
+            granted_by=admin.id,
+        )
+    )
     seeded.flush()
     assert can_view_record_file(seeded, colleague, personal)
+    assert can_download_record_file(seeded, colleague, personal)
 
 
-def test_clearance_applies_even_to_subject_and_grantees(seeded):
-    admin = _user(seeded, "adminr", "System Administrator", None)
-    subject = _user(seeded, "subjectr", "Department Officer", None)
-    dept = db_dept(seeded, "RRR")
-    restricted = seeded.scalar(
-        select(SecurityClassification).where(SecurityClassification.rank == 4)
+def test_subject_self_denial_overrides_direct_grant(seeded):
+    admin = _user(seeded, "admind", "System Administrator", None)
+    subject = _user(seeded, "subjectd", "Department Officer", None)
+    dept = db_dept(seeded, "DDD")
+    internal = seeded.scalar(
+        select(SecurityClassification).where(SecurityClassification.rank == 2)
     )
-    personal = _record_file(seeded, admin, dept, restricted, personal=True)
+    personal = _record_file(
+        seeded,
+        admin,
+        dept,
+        internal,
+        personal=True,
+        file_number="TEST-B6-DIRECT",
+    )
     personal.subject_user_id = subject.id
     seeded.add(
         FileAccessGrant(
@@ -139,11 +176,129 @@ def test_clearance_applies_even_to_subject_and_grantees(seeded):
             granted_by=admin.id,
         )
     )
+    seeded.add(
+        FileAccessGrant(
+            record_file_id=personal.id,
+            user_id=subject.id,
+            permission="download",
+            granted_by=admin.id,
+        )
+    )
     seeded.flush()
 
-    # Clearance is applied in addition to subject status and explicit grants.
+    assert not can_view_record_file(seeded, subject, personal)
+    assert not can_download_record_file(seeded, subject, personal)
+
+
+def test_subject_self_denial_overrides_role_grant(seeded):
+    admin = _user(seeded, "adminrg", "System Administrator", None)
+    subject = _user(seeded, "subjectrg", "Department Officer", None)
+    dept = db_dept(seeded, "RRG")
+    internal = seeded.scalar(
+        select(SecurityClassification).where(SecurityClassification.rank == 2)
+    )
+    personal = _record_file(
+        seeded,
+        admin,
+        dept,
+        internal,
+        personal=True,
+        file_number="TEST-B6-ROLE-GRANT",
+    )
+    personal.subject_user_id = subject.id
+    seeded.add(
+        FileAccessGrant(
+            record_file_id=personal.id,
+            role_id=subject.role_id,
+            permission="view",
+            granted_by=admin.id,
+        )
+    )
+    seeded.add(
+        FileAccessGrant(
+            record_file_id=personal.id,
+            role_id=subject.role_id,
+            permission="download",
+            granted_by=admin.id,
+        )
+    )
+    seeded.flush()
+
+    assert not can_view_record_file(seeded, subject, personal)
+    assert not can_download_record_file(seeded, subject, personal)
+
+
+def test_subject_self_denial_overrides_view_all_and_privileged_roles(seeded):
+    admin = _user(seeded, "adminv", "System Administrator", None)
+    dept = db_dept(seeded, "VVV")
+    internal = seeded.scalar(
+        select(SecurityClassification).where(SecurityClassification.rank == 2)
+    )
+    cases = (
+        ("subjectmgmt", "Management", "TEST-B6-MANAGEMENT"),
+        ("subjectrec", "Records Officer", "TEST-B6-RECORDS-OFFICER"),
+        ("subjectadmin", "System Administrator", "TEST-B6-SYSADMIN"),
+    )
+    for username, role_name, file_number in cases:
+        subject = _user(seeded, username, role_name, None)
+        personal = _record_file(
+            seeded,
+            admin,
+            dept,
+            internal,
+            personal=True,
+            file_number=file_number,
+        )
+        personal.subject_user_id = subject.id
+        seeded.flush()
+
+        assert "records.view_all" in permission_codes(seeded, subject)
+        assert "records.download" in permission_codes(seeded, subject)
+        assert not can_view_record_file(seeded, subject, personal)
+        assert not can_download_record_file(seeded, subject, personal)
+
+
+def test_clearance_still_applies_to_non_subject_grantees(seeded):
+    admin = _user(seeded, "adminr", "System Administrator", None)
+    subject = _user(seeded, "subjectr", "Department Officer", None)
+    grantee = _user(seeded, "granteer", "Department Officer", None)
+    dept = db_dept(seeded, "RRR")
+    restricted = seeded.scalar(
+        select(SecurityClassification).where(SecurityClassification.rank == 4)
+    )
+    personal = _record_file(
+        seeded,
+        admin,
+        dept,
+        restricted,
+        personal=True,
+        file_number="TEST-B6-CLEARANCE",
+    )
+    personal.subject_user_id = subject.id
+    seeded.add(
+        FileAccessGrant(
+            record_file_id=personal.id,
+            user_id=grantee.id,
+            permission="view",
+            granted_by=admin.id,
+        )
+    )
+    seeded.add(
+        FileAccessGrant(
+            record_file_id=personal.id,
+            user_id=grantee.id,
+            permission="download",
+            granted_by=admin.id,
+        )
+    )
+    seeded.flush()
+
+    # Clearance is still applied to authorized non-subject users.
+    assert not can_view_record_file(seeded, grantee, personal)
+    assert not can_download_record_file(seeded, grantee, personal)
     assert not can_view_record_file(seeded, subject, personal)
     assert can_view_record_file(seeded, admin, personal)
+    assert can_download_record_file(seeded, admin, personal)
 
 
 def test_expired_grant_is_ignored(seeded):

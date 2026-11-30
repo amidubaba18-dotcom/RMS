@@ -63,6 +63,11 @@ PERMISSIONS: tuple[PermissionSeed, ...] = (
     PermissionSeed("admin.backup", "Create and download backups", "Administration"),
     PermissionSeed("admin.restore", "Restore backups", "Administration"),
     PermissionSeed("audit.view", "View the audit log", "Audit"),
+    # Filing module (Phase 1 foundation). Restricted to Records Officer for now;
+    # departmental/management/auditor filing access is deferred until workspace-
+    # aware authorization is explicitly designed and approved.
+    PermissionSeed("filing.view", "View filing module", "Filing"),
+    PermissionSeed("filing.manage", "Manage filing workflows", "Filing"),
 )
 
 ROLES = (
@@ -85,7 +90,7 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         _TRACKING_CODES
         + _RECORDS_CODES
         + _ARCHIVE_CODES
-        + ("search.global", "reports.export", "audit.view")
+        + ("search.global", "reports.export", "audit.view", "filing.view", "filing.manage")
     ),
     "Department Officer": (
         "tracking.view",

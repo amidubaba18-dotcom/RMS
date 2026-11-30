@@ -76,6 +76,16 @@ def _active_grant(
 def can_view_record_file(
     session: Session, user: User, record_file: RecordFile
 ) -> bool:
+    # B6/D10: subject identity is historical metadata, never an authorization
+    # principal. Deny before permission, clearance, grants, view_all or role-name
+    # checks so no later branch can restore subject-self access.
+    if (
+        record_file.is_personal
+        and record_file.subject_user_id is not None
+        and record_file.subject_user_id == user.id
+    ):
+        return False
+
     if not has_permission(session, user, "records.view"):
         return False
     if not clearance_allows(user, record_file.classification.rank):
@@ -83,8 +93,6 @@ def can_view_record_file(
 
     # Personal files are never visible through department membership alone.
     if record_file.is_personal:
-        if record_file.subject_user_id == user.id:
-            return True
         if _active_grant(session, user, record_file, "view"):
             return True
         return (
